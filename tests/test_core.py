@@ -147,3 +147,29 @@ def test_dag_skips_downstream_of_failed_required_task_but_not_optional():
 def test_dag_detects_cycles():
     with pytest.raises(ValueError):
         dag.topo_order([dag.Task("x", print, deps=["y"]), dag.Task("y", print, deps=["x"])])
+
+
+def test_warehouse_is_a_real_database_with_keys_and_views(lake, monkeypatch):
+    from quake import warehouse
+    monkeypatch.setattr(config, "WAREHOUSE_PATH", lake / "warehouse.duckdb")
+    t = NOW - timedelta(hours=2)
+    put_raw("emsc", [emsc_feature("E1", t, 40.6, 48.6, 4.0), emsc_feature("E2", t + timedelta(hours=1), 40.0, 45.0, 2.5)])
+    put_raw("usgs", [usgs_feature("U1", t + timedelta(seconds=20), 40.65, 48.7, 4.2)])
+    run_transform(storage.load_state())
+
+    counts = warehouse.build()
+    assert counts["final.events"] == 2 and counts["stage.emsc_events"] == 2 and counts["raw.files"] == 2
+    cols, rows = warehouse.query("SELECT event_id, mag_emsc, mag_usgs FROM final.agency_comparison")
+    assert rows == [("emsc:E1", 4.0, 4.2)]                       # the view sees the matched pair
+    _, alert_rows = warehouse.query("SELECT event_id FROM final.alerts")
+    assert [r[0] for r in alert_rows] == ["emsc:E1"]            # M4.2 near Baku is an alert, M2.5 is not
+
+    import duckdb
+    con = duckdb.connect(str(lake / "warehouse.duckdb"), read_only=True)
+    with pytest.raises(Exception):                               # the query connection is read-only
+        con.execute("DELETE FROM final.events")
+    with pytest.raises(Exception):                               # primary key on final.events is enforced
+        duckdb.connect(str(lake / "pk.duckdb")).execute(
+            "CREATE TABLE final_events(event_id VARCHAR PRIMARY KEY); INSERT INTO final_events VALUES ('a'),('a')")
+    con.close()
+    assert warehouse.build() == counts                           # idempotent full rebuild

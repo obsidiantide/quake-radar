@@ -13,6 +13,8 @@ STAGE_DIR = DATA_DIR / "stage"      # typed, deduplicated per source (parquet, b
 FINAL_DIR = DATA_DIR / "final"      # unified events used by the product (parquet, by month)
 SERVE_DIR = DATA_DIR / "serve"      # small JSON files read by the dashboard
 META_DIR = DATA_DIR / "meta"        # state (watermarks), run log, quarantine
+# The database file built from the lake after every run (not committed to git: it is rebuilt).
+WAREHOUSE_PATH = Path(os.environ.get("QUAKE_WAREHOUSE", str(DATA_DIR / "warehouse.duckdb"))).resolve()
 
 # Region of interest: Caucasus + Caspian (Azerbaijan, Georgia, Armenia, N. Iran, E. Turkey).
 @dataclass(frozen=True)

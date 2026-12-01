@@ -6,6 +6,8 @@ schedule   local scheduler loop:  schedule --every 30
 stream     EMSC WebSocket listener (real-time raw ingestion)
 status     print health: last run, freshness, volumes
 rebuild    drop stage/final and rebuild them from the raw layer (e.g. after a schema change)
+warehouse  (re)build the DuckDB database file warehouse.duckdb from the lake
+sql        run a query against it:  sql "SELECT * FROM final.alerts LIMIT 5"
 """
 from __future__ import annotations
 
@@ -42,12 +44,24 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("--seconds", type=int, default=None)
     sub.add_parser("status")
     sub.add_parser("rebuild")
+    sub.add_parser("warehouse")
+    q = sub.add_parser("sql")
+    q.add_argument("query")
     sv = sub.add_parser("serve")
     sv.add_argument("--port", type=int, default=8080)
     args = ap.parse_args(argv)
 
     if args.cmd == "serve":
         return _serve(args.port)
+    if args.cmd == "sql":
+        return _sql(args.query)
+    if args.cmd == "warehouse":
+        from . import warehouse
+        counts = warehouse.build()
+        print(f"{config.WAREHOUSE_PATH}  ({config.WAREHOUSE_PATH.stat().st_size / 1e3:.0f} KB)")
+        for table, n in counts.items():
+            print(f"  {table:20} {n:>6} rows")
+        return 0
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-5s %(name)s: %(message)s")
 
@@ -103,6 +117,24 @@ def _serve(port: int) -> int:
 
     print(f"dashboard: http://localhost:{port}")
     ThreadingHTTPServer(("0.0.0.0", port), partial(Handler, directory=str(web))).serve_forever()
+    return 0
+
+
+def _sql(query: str) -> int:
+    """Print a query result as an aligned text table."""
+    from . import warehouse
+    try:
+        cols, rows = warehouse.query(query)
+    except Exception as e:  # noqa: BLE001 - user-facing message, not a traceback
+        print(f"error: {e}")
+        return 1
+    cells = [[("" if v is None else str(v)) for v in row] for row in rows]
+    widths = [max([len(c)] + [len(r[i]) for r in cells]) for i, c in enumerate(cols)]
+    print("  ".join(c.ljust(w) for c, w in zip(cols, widths)))
+    print("  ".join("-" * w for w in widths))
+    for r in cells:
+        print("  ".join(v.ljust(w) for v, w in zip(r, widths)))
+    print(f"({len(rows)} rows)")
     return 0
 
 

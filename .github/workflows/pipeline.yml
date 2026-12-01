@@ -57,6 +57,7 @@ jobs:
         id: pipe
         env:
           QUAKE_DATA_DIR: data
+          QUAKE_WAREHOUSE: warehouse.duckdb           # built next to the checkout, so it is NOT committed to the data branch
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # opens/closes the pipeline-alert issue
         run: |
           set +e
@@ -79,6 +80,17 @@ jobs:
           git add -A
           git commit -qm "data: ${{ github.event_name }} run $(date -u +%Y-%m-%dT%H:%MZ)" || echo "nothing to commit"
           git push -q origin HEAD:data
+
+      - name: Publish the database file (GitHub Release asset, rebuilt every run, never committed)
+        if: steps.pipe.outputs.code == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f warehouse.duckdb ] || { echo "no warehouse built"; exit 0; }
+          gh release view warehouse >/dev/null 2>&1 || gh release create warehouse \
+            --title "Warehouse: latest DuckDB database" \
+            --notes "warehouse.duckdb is rebuilt from the data lake after every pipeline run. Query it with the DuckDB CLI or: python -m quake sql \"SELECT * FROM final.alerts\""
+          gh release upload warehouse warehouse.duckdb --clobber
 
       - name: Fail the job if the pipeline failed (shows red in Actions)
         if: steps.pipe.outputs.code != '0'

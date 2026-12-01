@@ -5,3 +5,5 @@ data/
 *.pyc
 .env
 docs/screens/_tmp*
+warehouse.duckdb
+warehouse.duckdb.*

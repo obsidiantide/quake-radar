@@ -11,7 +11,7 @@ import logging
 import uuid
 from datetime import datetime, timedelta
 
-from . import alerts, checks, config, export, sources, storage, transform
+from . import alerts, checks, config, export, sources, storage, transform, warehouse
 from .dag import Task, run_dag
 
 log = logging.getLogger("quake.pipeline")
@@ -154,11 +154,21 @@ def run(mode: str = "manual", start: datetime | None = None, end: datetime | Non
         "error": "; ".join(f"{n}: {r.error}" for n, r in task_runs.items() if r.error) or None,
     }
     storage.append_run(record)
+    _refresh_warehouse()  # after the run log is written, so ops.runs includes this run
     _operator_alert(state, record)
     storage.save_state(state)
     export.export_health(state)
     log.info("run %s finished: %s in %.1fs", run_id, status, record["duration_s"])
     return record
+
+
+def _refresh_warehouse() -> None:
+    """Rebuild warehouse.duckdb from the lake. A problem here must never fail the pipeline run."""
+    try:
+        counts = warehouse.build()
+        log.info("warehouse rebuilt: %s", {k: v for k, v in counts.items() if k in ("final.events", "ops.runs", "raw.files")})
+    except Exception as e:  # noqa: BLE001
+        log.warning("warehouse build failed (run not affected): %s", e)
 
 
 def _operator_alert(state: dict, record: dict) -> None:
