@@ -68,6 +68,33 @@ pytest -q                                                  # тесты логи
 | `python -m quake stream` | слушатель EMSC WebSocket, микробатчи в raw каждые 60 с |
 | `python -m quake status` | свежесть источников, объёмы, сбои за 14 дней |
 | `python -m quake rebuild` | пересобрать stage и final из raw (например, после смены схемы) |
+| `python -m quake warehouse` | собрать файл базы данных `warehouse.duckdb` из озера данных |
+| `python -m quake sql "SELECT * FROM final.alerts"` | выполнить SQL-запрос к базе |
+
+## База данных (DuckDB)
+
+Кроме озера файлов (Parquet и JSON в ветке `data`) пайплайн ведёт **настоящую базу данных**: файл
+`warehouse.duckdb`. Озеро остаётся источником правды, а база пересобирается из него после каждого запуска
+(полная пересборка во временный файл и атомарная замена, поэтому повторный запуск даёт то же самое).
+В git файл не кладётся: он перестраивается каждые 30 минут и раздувал бы историю. Свежая копия лежит в
+[Releases → warehouse](https://github.com/obsidiantide/quake-radar/releases/tag/warehouse).
+
+| Схема | Объекты | Что внутри |
+|---|---|---|
+| `raw` | `files` | каталог всех сырых файлов: источник, время, размер, sha256, параметры запроса |
+| `stage` | `usgs_events`, `emsc_events`, `cities` | типизированные строки по источникам, первичные ключи |
+| `final` | `events` + представления `alerts`, `daily`, `agency_comparison` | одно землетрясение — одна строка, `event_id` — первичный ключ |
+| `ops` | `runs`, `task_runs`, `checks`, `build_info`, представление `latest_run` | история запусков, задач и проверок качества |
+
+```bash
+python -m quake warehouse                                   # собрать базу (пайплайн делает это сам)
+python -m quake sql "SELECT * FROM final.agency_comparison LIMIT 5"
+python -m quake sql "SELECT name, passed FROM ops.checks WHERE run_id = (SELECT run_id FROM ops.latest_run)"
+docker compose run --rm pipeline sql "SELECT status, count(*) FROM ops.runs GROUP BY 1"
+```
+
+Любой клиент DuckDB тоже подойдёт: скачайте файл из Releases и откройте его (`duckdb warehouse.duckdb`).
+Ограничения целостности (`PRIMARY KEY`, `NOT NULL`) проверяются при загрузке: дубликат `event_id` завалит сборку.
 
 ## Как устроена инкрементальность
 
@@ -105,7 +132,7 @@ pytest -q                                                  # тесты логи
 ## Деплой
 
 - **Оркестрация:** GitHub Actions, `.github/workflows/pipeline.yml`, cron `*/30`, ручной запуск с параметрами для демо.
-- **Хранилище:** ветка `data` этого репозитория, файлы с понятной структурой; история git = история данных.
+- **Хранилище:** ветка `data` этого репозитория, файлы с понятной структурой (история git = история данных), и база данных DuckDB `warehouse.duckdb` в Releases.
 - **Дашборд:** статический сайт `web/` на Vercel, данные читает из ветки `data`.
 - **Секреты** не нужны: в Actions используется встроенный `GITHUB_TOKEN`.
 

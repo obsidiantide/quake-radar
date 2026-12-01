@@ -229,6 +229,7 @@ country <span class="v">AZ</span>  pop <span class="v">2 351 300</span></pre>
       <div class="layer"><span class="name">stage</span><span class="desc">типы, одна строка на событие источника · Parquet по месяцам</span><span class="size">80 КБ</span></div>
       <div class="layer" style="border-color:rgba(255,122,69,.45)"><span class="name">final</span><span class="desc">одно землетрясение — одна строка, 20 колонок</span><span class="size">48 КБ</span></div>
       <div class="layer"><span class="name">serve</span><span class="desc">events · alerts · daily · health · runs (JSON для сайта)</span><span class="size">~200 КБ</span></div>
+      <div class="layer" style="border-color:rgba(63,185,80,.45)"><span class="name">БД</span><span class="desc">warehouse.duckdb: схемы raw · stage · final · ops, ключи, представления; пересобирается из озера</span><span class="size">4,7 МБ</span></div>
       <div class="layer"><span class="name">meta</span><span class="desc">state.json (указатели) · runs.jsonl (журнал) · quarantine</span><span class="size">—</span></div>
     </div>
     <div class="card" style="padding:22px">

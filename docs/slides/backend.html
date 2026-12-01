@@ -90,8 +90,8 @@
   <h1>Как работает<br><em>Quake Radar</em></h1>
   <p class="sub">Путь одного землетрясения: от API двух агентств через сырой слой, SQL-сведение и проверки качества до сайта.</p>
   <div class="stats">
-    <div><b>1 342</b>строки Python и SQL</div>
-    <div><b>12</b>модулей</div>
+    <div><b>1 664</b>строки Python и SQL</div>
+    <div><b>14</b>файлов</div>
     <div><b>9</b>задач в графе</div>
     <div><b>6</b>проверок качества</div>
   </div>
@@ -112,7 +112,7 @@
   <div class="g3c" style="margin-top:22px">
     <div class="card"><h3>Оркестратор</h3><p>Свой DAG на 83 строки: явные зависимости, статусы <span class="mono">success / partial / failed</span>.</p></div>
     <div class="card"><h3>Расписание</h3><p>GitHub Actions, cron <span class="mono">*/30</span>, ручной запуск с параметрами.</p></div>
-    <div class="card"><h3>Хранилище</h3><p>Файлы Parquet и JSON в ветке git <span class="mono">data</span>. Сайт читает только слой <span class="mono">serve</span>.</p></div>
+    <div class="card"><h3>Хранилище</h3><p>Озеро файлов в ветке git <span class="mono">data</span> и база <span class="mono">warehouse.duckdb</span>. Сайт читает слой <span class="mono">serve</span>.</p></div>
   </div>
   <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>02</span></div>
 </section>
@@ -130,6 +130,7 @@
       <div class="mod"><span class="f">storage.py</span><span class="d">raw-файлы, state.json, журнал запусков</span><span class="l">84</span></div>
       <div class="mod"><span class="f">transform.py</span><span class="d">raw → stage → final, кандидат, публикация</span><span class="l">270</span></div>
       <div class="mod"><span class="f">sql/unify_events.sql</span><span class="d">сведение EMSC↔USGS, ближайший город</span><span class="l">86</span></div>
+      <div class="mod"><span class="f">sql/warehouse.sql</span><span class="d">схемы, таблицы, ключи, представления</span><span class="l">151</span></div>
     </div>
     <div class="col" style="gap:8px">
       <div class="mod"><span class="f">checks.py</span><span class="d">6 проверок качества на кандидате</span><span class="l">77</span></div>
@@ -137,10 +138,11 @@
       <div class="mod"><span class="f">pipeline.py</span><span class="d">граф из 9 задач и жизненный цикл запуска</span><span class="l">172</span></div>
       <div class="mod"><span class="f">export.py</span><span class="d">слой serve: events, daily, health, runs</span><span class="l">109</span></div>
       <div class="mod"><span class="f">alerts.py</span><span class="d">alerts.json и GitHub issue о сбое</span><span class="l">101</span></div>
+      <div class="mod"><span class="f">warehouse.py</span><span class="d">база данных warehouse.duckdb из озера</span><span class="l">127</span></div>
       <div class="mod"><span class="f">__main__.py</span><span class="d">CLI: run, backfill, stream, status, rebuild</span><span class="l">119</span></div>
     </div>
   </div>
-  <p style="margin-top:20px;color:var(--muted);font-size:14.5px">Плюс <span class="mono">tests/test_core.py</span> — 149 строк, 7 тестов логики преобразований.</p>
+  <p style="margin-top:20px;color:var(--muted);font-size:14.5px">Плюс <span class="mono">tests/test_core.py</span>: 8 тестов логики преобразований и базы.</p>
   <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>03</span></div>
 </section>
 
@@ -249,40 +251,78 @@ META_DIR  = DATA_DIR / <span class="v">"meta"</span></pre>
 <section class="s lg">
   <div class="glow g2"></div>
   <div class="kick"><span class="n">06</span> Хранение</div>
-  <h2>Где хранятся данные: <em>честный ответ</em></h2>
+  <h2>Где хранятся данные: <em>озеро файлов и база DuckDB</em></h2>
   <div class="g3c">
-    <div class="card hot">
-      <span class="tag t-o">Хранилище</span>
-      <h3 style="margin-top:12px">Файлы с понятной структурой</h3>
-      <p>Parquet и JSON по слоям <span class="mono">raw / stage / final / serve / meta</span>. Лежат в ветке git <span class="mono">data</span>: история коммитов = версии данных.</p>
+    <div class="card">
+      <span class="tag t-o">Озеро файлов</span>
+      <h3 style="margin-top:12px">Источник правды</h3>
+      <p>Parquet и JSON по слоям <span class="mono">raw / stage / final / serve / meta</span> в ветке git <span class="mono">data</span>. История коммитов = версии данных.</p>
     </div>
     <div class="card hot">
-      <span class="tag t-g">Движок</span>
-      <h3 style="margin-top:12px">DuckDB: база данных в процессе</h3>
-      <p>Аналитическая БД без сервера. Через неё идут все SQL-преобразования, она читает и пишет Parquet напрямую.</p>
+      <span class="tag t-g">База данных</span>
+      <h3 style="margin-top:12px">warehouse.duckdb</h3>
+      <p>Настоящий файл БД: 4 схемы, 8 таблиц, 5 представлений, первичные ключи. Пересобирается из озера после каждого запуска.</p>
     </div>
     <div class="card">
       <span class="tag t-y">Чего нет</span>
       <h3 style="margin-top:12px">Сервера БД</h3>
-      <p>Нет PostgreSQL и нет постоянно работающего сервера: запуск идёт 2 секунды в задаче GitHub Actions, сервер был бы лишним.</p>
+      <p>Нет PostgreSQL и постоянного сервера: запуск идёт 2 секунды. Файл БД лежит в Releases, а не в git.</p>
     </div>
   </div>
-  <div class="card" style="margin-top:20px;padding:18px 24px">
-    <p style="font-size:16.5px"><b>Как отвечать:</b> «У нас есть слой хранения с разделением сырых и итоговых данных. Обработка — в DuckDB, это встроенная аналитическая база данных; хранится всё в Parquet. Задание прямо разрешает: база, хранилище, data lake или файлы с понятной структурой».</p>
-  </div>
-  <div class="g4c" style="margin-top:16px">
-    <div class="card" style="padding:14px 16px"><div class="mono" style="color:#fff">raw</div><p>3,4 МБ · 135 файлов</p></div>
-    <div class="card" style="padding:14px 16px"><div class="mono" style="color:#fff">stage</div><p>Parquet по месяцам</p></div>
-    <div class="card" style="padding:14px 16px"><div class="mono" style="color:#fff">final</div><p>38 КБ · 286 событий</p></div>
-    <div class="card" style="padding:14px 16px"><div class="mono" style="color:#fff">serve</div><p>5 JSON для сайта</p></div>
+  <div class="g2c" style="margin-top:18px">
+<pre><span class="y">warehouse.duckdb</span>
+├─ <span class="y">raw</span>    files                      <span class="c">каталог сырых файлов</span>
+├─ <span class="y">stage</span>  usgs_events · emsc_events · cities
+├─ <span class="y">final</span>  events <span class="c">(PK event_id)</span>
+│        alerts · daily · agency_comparison <span class="c">(views)</span>
+└─ <span class="y">ops</span>    runs · task_runs · checks · build_info
+         latest_run <span class="c">(view)</span></pre>
+    <div class="card hot" style="display:flex;align-items:center"><p><b>Как отвечать:</b> «Да, у нас есть база данных: файл DuckDB со схемами raw, stage, final и ops, ключами и представлениями. Она строится из озера файлов после каждого запуска. Отдельного сервера БД нет: он не нужен при двухсекундном запуске».</p></div>
   </div>
   <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>07</span></div>
+</section>
+
+<!-- 7b DATABASE QUERIES -->
+<section class="s lg">
+  <div class="glow g1"></div>
+  <div class="kick"><span class="n">07</span> База данных</div>
+  <h2>Запросы к базе <em>вживую</em></h2>
+  <div class="g2c">
+    <div class="col" style="gap:12px">
+<pre><span class="g">$</span> python -m quake sql <span class="v">"SELECT day, place, mag_emsc, mag_usgs, diff
+    FROM final.agency_comparison LIMIT 3"</span>
+day         place                       emsc  usgs  diff
+2026-11-26  13 km E of Shamakhi          4.2   4.2   0.0
+2026-10-01  13 km NNE of Mamrux          4.2   4.5   0.3
+2026-09-16  11 km ENE of Gagatli         3.8   4.1   0.3</pre>
+<pre><span class="g">$</span> python -m quake sql <span class="v">"SELECT event_time::DATE, mag,
+    nearest_city, round(dist_home_km) km FROM final.alerts LIMIT 3"</span>
+event_time  mag  nearest_city  km
+2026-11-26  4.2  Shamakhi      94
+2026-10-19  4.2  Xacmaz        159
+2026-10-01  4.5  Zaqatala      292</pre>
+    </div>
+    <div class="col" style="gap:12px">
+<pre><span class="g">$</span> python -m quake sql <span class="v">"SELECT name, passed, failing_rows
+    FROM ops.checks WHERE run_id =
+    (SELECT run_id FROM ops.latest_run)"</span>
+not_null_keys        true  0
+value_ranges         true  0
+unique_event_id      true  0
+no_future_events     true  0
+daily_volume         true  0
+enrichment_complete  true  0</pre>
+      <div class="card hot" style="padding:14px 18px"><p>Всё, что видно на сайте, можно получить SQL-запросом. Таблица <span class="mono">raw.files</span> связывает событие с исходным файлом и его sha256: <b>любую цифру можно проследить до ответа агентства</b>.</p></div>
+      <div class="card" style="padding:14px 18px"><p>Базу открывает любой клиент DuckDB. Свежую копию можно скачать из <span class="mono">Releases → warehouse</span>.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>08</span></div>
 </section>
 
 <!-- 8 STREAM -->
 <section class="s lg">
   <div class="glow g1"></div>
-  <div class="kick"><span class="n">07</span> Поток</div>
+  <div class="kick"><span class="n">08</span> Поток</div>
   <h2>WebSocket EMSC: <em>микробатчи в тот же raw</em></h2>
   <div class="g2c">
     <div class="col">
@@ -310,13 +350,13 @@ META_DIR  = DATA_DIR / <span class="v">"meta"</span></pre>
       <div class="card hot" style="padding:12px 16px"><p>В облаке постоянного процесса нет, там поток заменяет REST-опрос EMSC раз в 30 минут. Сервис <span class="mono">stream</span> работает в <span class="mono">docker compose</span>.</p></div>
     </div>
   </div>
-  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>08</span></div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>09</span></div>
 </section>
 
 <!-- 9 STATE -->
 <section class="s lg">
   <div class="glow g2"></div>
-  <div class="kick"><span class="n">08</span> Инкрементальность</div>
+  <div class="kick"><span class="n">09</span> Инкрементальность</div>
   <h2>Состояние запуска: <em>meta/state.json</em></h2>
   <div class="g2c">
     <div class="col">
@@ -341,13 +381,13 @@ META_DIR  = DATA_DIR / <span class="v">"meta"</span></pre>
       <div class="card hot"><span class="tag t-o">last_status</span><p style="margin-top:8px"><b>Для алертов.</b> Issue открывается только при переходе success → сбой и закрывается при обратном.</p></div>
     </div>
   </div>
-  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>09</span></div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>10</span></div>
 </section>
 
 <!-- 10 NORMALIZE -->
 <section class="s lg">
   <div class="glow g1"></div>
-  <div class="kick"><span class="n">09</span> Transform · разбор</div>
+  <div class="kick"><span class="n">10</span> Transform · разбор</div>
   <h2>Два формата → <em>одна схема</em> stage</h2>
   <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:24px">
     <table style="font-size:14px">
@@ -366,13 +406,13 @@ META_DIR  = DATA_DIR / <span class="v">"meta"</span></pre>
       <div class="card hot"><h3>Значения не фильтруются</h3><p><span class="mono">mag = 42</span> специально проходит дальше: поймать её должна проверка качества, иначе проблема источника осталась бы незамеченной.</p></div>
     </div>
   </div>
-  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>10</span></div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>11</span></div>
 </section>
 
 <!-- 11 STAGE UPSERT -->
 <section class="s lg">
   <div class="glow g2"></div>
-  <div class="kick"><span class="n">10</span> Transform · stage</div>
+  <div class="kick"><span class="n">11</span> Transform · stage</div>
   <h2>Upsert по месяцам: <em>остаётся последняя ревизия</em></h2>
   <div class="g2c">
     <div class="col">
@@ -396,13 +436,13 @@ META_DIR  = DATA_DIR / <span class="v">"meta"</span></pre>
       <div class="card hot" style="padding:12px 16px"><p><b>Идемпотентность:</b> повторный запуск и повторный backfill за 87 дней дали те же события без дублей (проверено тестом).</p></div>
     </div>
   </div>
-  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>11</span></div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>12</span></div>
 </section>
 
 <!-- 12 UNIFY -->
 <section class="s lg">
   <div class="glow g1"></div>
-  <div class="kick"><span class="n">11</span> Transform · сведение</div>
+  <div class="kick"><span class="n">12</span> Transform · сведение</div>
   <h2>unify_events.sql: <em>цепочка из CTE</em></h2>
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px">
     <span class="tag t-b">pairs</span>→<span class="tag t-b">ranked</span>→<span class="tag t-b">matches</span>→
@@ -430,13 +470,13 @@ row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> us
       <div class="card hot"><p>Пример: Мамрух, 1 октября. EMSC M4.2, USGS M4.5 → одна строка, M4.5, обе магнитуды в колонках.</p></div>
     </div>
   </div>
-  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>12</span></div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>13</span></div>
 </section>
 
 <!-- 13 ENRICH -->
 <section class="s lg">
   <div class="glow g2"></div>
-  <div class="kick"><span class="n">12</span> Transform · обогащение</div>
+  <div class="kick"><span class="n">13</span> Transform · обогащение</div>
   <h2>Расстояния считает <em>SQL</em>: гаверсинус и arg_min</h2>
   <div class="g2c">
     <div class="col">
@@ -459,13 +499,13 @@ row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> us
       <div class="card hot"><h3>Результат на сайте</h3><p>Карточка: <b>292 км до Баку</b>, ближайший город Закатала, 13 км. Всё это посчитано в SQL, а не в браузере.</p></div>
     </div>
   </div>
-  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>13</span></div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>14</span></div>
 </section>
 
 <!-- 14 QUALITY -->
 <section class="s lg">
   <div class="glow g1"></div>
-  <div class="kick"><span class="n">13</span> Quality gate</div>
+  <div class="kick"><span class="n">14</span> Quality gate</div>
   <h2>Шесть проверок <em>на кандидате</em></h2>
   <div class="g2c">
     <table style="font-size:13.5px">
@@ -490,13 +530,13 @@ row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> us
       <div class="card"><p>Порог <span class="mono">daily_volume</span> не меньше 200: сильный афтершоковый рой честно даёт сотню событий за день.</p></div>
     </div>
   </div>
-  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>14</span></div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>15</span></div>
 </section>
 
 <!-- 15 PUBLISH -->
 <section class="s lg">
   <div class="glow g2"></div>
-  <div class="kick"><span class="n">14</span> Публикация</div>
+  <div class="kick"><span class="n">15</span> Публикация</div>
   <h2>Файл заменяется <em>целиком</em>, указатель идёт <em>последним</em></h2>
   <div class="g2c">
     <div class="col">
@@ -518,13 +558,13 @@ row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> us
       </table>
     </div>
   </div>
-  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>15</span></div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>16</span></div>
 </section>
 
 <!-- 16 DAG -->
 <section class="s">
   <div class="glow g1"></div>
-  <div class="kick"><span class="n">15</span> Оркестратор</div>
+  <div class="kick"><span class="n">16</span> Оркестратор</div>
   <h2>Свой DAG на 83 строки: <em>явные зависимости</em></h2>
   <div class="card" style="padding:16px 18px">
     <svg viewBox="0 0 1130 200" width="100%" fill="none">
@@ -563,13 +603,13 @@ row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> us
       <div class="card" style="padding:12px 16px"><p>После падения обязательной задачи всё ниже по графу получает <b>skipped</b>. Циклы отлавливает <span class="mono">topo_order</span> (есть тест).</p></div>
     </div>
   </div>
-  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>16</span></div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>17</span></div>
 </section>
 
 <!-- 17 RUN LIFECYCLE -->
 <section class="s lg">
   <div class="glow g2"></div>
-  <div class="kick"><span class="n">16</span> Жизненный цикл запуска</div>
+  <div class="kick"><span class="n">17</span> Жизненный цикл запуска</div>
   <h2>Что делает <em>pipeline.run()</em>, шаг за шагом</h2>
   <div class="g2c">
     <div class="col" style="gap:11px">
@@ -577,7 +617,7 @@ row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> us
       <div class="step"><div class="num">2</div><p><b>run_dag</b>: 9 задач по графу, у каждой статус и время.</p></div>
       <div class="step"><div class="num">3</div><p><b>Статус запуска</b>: failed / partial / success по правилу из прошлого слайда.</p></div>
       <div class="step"><div class="num">4</div><p><b>Если failed:</b> кандидат удаляется. Watermark успешных extract всё равно сохраняется: данные в raw уже безопасны.</p></div>
-      <div class="step"><div class="num">5</div><p><b>runs.jsonl:</b> одна строка на запуск (даже неудачный).</p></div>
+      <div class="step"><div class="num">5</div><p><b>runs.jsonl:</b> одна строка на запуск (даже неудачный), затем пересборка <b>warehouse.duckdb</b>; сбой базы запуск не валит.</p></div>
       <div class="step"><div class="num">6</div><p><b>Алерт</b> только при смене состояния: issue в GitHub открывается или закрывается.</p></div>
       <div class="step"><div class="num">7</div><p><b>health.json</b> пересобирается всегда: сайт видит правду и после сбоя.</p></div>
     </div>
@@ -599,13 +639,13 @@ row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> us
       <div class="card hot" style="padding:12px 16px"><p>По этому журналу сайт считает: запусков за 14 дней — <b>32</b>, сбоев — <b>3</b> (все намеренные проверки качества), среднее время — <b>1,8 с</b>.</p></div>
     </div>
   </div>
-  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>17</span></div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>18</span></div>
 </section>
 
 <!-- 18 SERVE & ALERTS -->
 <section class="s lg">
   <div class="glow g1"></div>
-  <div class="kick"><span class="n">17</span> Serve и алерты</div>
+  <div class="kick"><span class="n">18</span> Serve и алерты</div>
   <h2>Что получает сайт <em>и кто узнаёт о сбое</em></h2>
   <div class="g2c">
     <div class="col">
@@ -628,13 +668,13 @@ row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> us
       <div class="card hot"><h3>Алерт о сбое пайплайна</h3><p>Через <span class="mono">GITHUB_TOKEN</span> в Actions создаётся issue с меткой <span class="mono">pipeline-alert</span>: ошибка, проваленные проверки, ссылка на лог. Успешный запуск закрывает его комментарием.</p></div>
     </div>
   </div>
-  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>18</span></div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>19</span></div>
 </section>
 
 <!-- 19 SCHEDULING / DEPLOY -->
 <section class="s lg">
   <div class="glow g2"></div>
-  <div class="kick"><span class="n">18</span> Расписание и деплой</div>
+  <div class="kick"><span class="n">19</span> Расписание и деплой</div>
   <h2>GitHub Actions запускает, <em>Vercel показывает</em></h2>
   <div class="g2c">
     <div class="col" style="gap:9px">
@@ -642,7 +682,7 @@ row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> us
       <div class="step"><div class="num">2</div><p><b>Два чекаута:</b> код из <code>main</code> и озеро данных из ветки <code>data</code> в папку <code>data/</code>.</p></div>
       <div class="step"><div class="num">3</div><p><b>pytest</b>: 7 тестов логики, прежде чем трогать данные.</p></div>
       <div class="step"><div class="num">4</div><p><b>Пайплайн</b> пишет слои в <code>data/</code>.</p></div>
-      <div class="step"><div class="num">5</div><p><b>Коммит и push</b> в ветку <code>data</code>; если пайплайн упал, шаг «fail the job» окрашивает запуск в красный.</p></div>
+      <div class="step"><div class="num">5</div><p><b>Коммит и push</b> в ветку <code>data</code>; файл <code>warehouse.duckdb</code> уходит в <b>Releases</b>, не в git. Упал пайплайн — запуск красный.</p></div>
       <div class="step"><div class="num">6</div><p><b>Сайт:</b> статическая папка <code>web/</code> на Vercel, пересборка при каждом push в <code>main</code>.</p></div>
     </div>
     <div class="col">
@@ -656,13 +696,13 @@ row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> us
       <div class="card hot"><p><b>Честно:</b> бесплатный cron в GitHub нестабилен. С 25 ноября по 1 декабря прошло 17 запусков вместо ~260. Данные не теряются: следующий запуск догружает всё по watermark.</p></div>
     </div>
   </div>
-  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>19</span></div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>20</span></div>
 </section>
 
 <!-- 20 FAILURE MATRIX -->
 <section class="s lg">
   <div class="glow g1"></div>
-  <div class="kick"><span class="n">19</span> Отказы</div>
+  <div class="kick"><span class="n">20</span> Отказы</div>
   <h2>Что ломается и <em>как система это переживает</em></h2>
   <table style="font-size:14.5px">
     <tr><th style="width:21%">Что случилось</th><th style="width:15%">Статус</th><th style="width:34%">Что происходит</th><th>Как восстанавливается</th></tr>
@@ -674,14 +714,14 @@ row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> us
     <tr><td>Пропущен запуск по cron</td><td>—</td><td>данные чуть старее</td><td>следующий запуск или ручной «Run workflow»</td></tr>
     <tr><td>Повторный запуск / backfill</td><td><span class="chip c-ok">success</span></td><td>upsert по id события</td><td>дублей нет, 266 → 266</td></tr>
   </table>
-  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>20</span></div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>21</span></div>
 </section>
 
 <!-- 21 TESTS & CLI -->
 <section class="s lg">
   <div class="glow g2"></div>
-  <div class="kick"><span class="n">20</span> Тесты и управление</div>
-  <h2>7 тестов и <em>одна точка входа</em></h2>
+  <div class="kick"><span class="n">21</span> Тесты и управление</div>
+  <h2>8 тестов и <em>одна точка входа</em></h2>
   <div class="g2c">
     <div class="col" style="gap:8px">
       <div class="card" style="padding:10px 14px"><p>✓ <b>Сведение</b> пары EMSC↔USGS и несведение далёких событий</p></div>
@@ -690,6 +730,7 @@ row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> us
       <div class="card" style="padding:10px 14px"><p>✓ <b>Карантин</b> битой записи</p></div>
       <div class="card" style="padding:10px 14px"><p>✓ <b>DAG:</b> пропуск после падения обязательной задачи</p></div>
       <div class="card" style="padding:10px 14px"><p>✓ <b>DAG:</b> обнаружение циклов</p></div>
+      <div class="card" style="padding:10px 14px"><p>✓ <b>База данных:</b> таблицы, ключи, представления, пересборка</p></div>
       <p style="font-size:13.5px;color:var(--muted)">Тесты идут на маленьких самодельных raw-файлах, без сети, за ~1 секунду, и запускаются в CI перед каждым прогоном.</p>
     </div>
     <div class="col">
@@ -701,11 +742,13 @@ row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> us
 <span class="g">$</span> python -m quake status              <span class="c"># свежесть, сбои</span>
 <span class="g">$</span> python -m quake rebuild             <span class="c"># из raw заново</span>
 <span class="g">$</span> python -m quake serve               <span class="c"># сайт локально</span>
-<span class="g">$</span> pytest -q                          <span class="c"># 7 passed in 1.0s</span></pre>
+<span class="g">$</span> python -m quake warehouse           <span class="c"># база данных</span>
+<span class="g">$</span> python -m quake sql "SELECT 1"      <span class="c"># запрос к базе</span>
+<span class="g">$</span> pytest -q                          <span class="c"># 8 passed in 1.4s</span></pre>
       <div class="card hot"><p>Те же команды выполняет и GitHub Actions: ручной запуск из вкладки Actions просто передаёт им параметры.</p></div>
     </div>
   </div>
-  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>21</span></div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>22</span></div>
 </section>
 
 <!-- 22 LIMITS -->
@@ -717,7 +760,7 @@ row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> us
   <div class="g3c" style="margin-top:34px;max-width:1040px">
     <div class="card"><h3>Расписание</h3><p>cron в GitHub нестабилен: нужен внешний планировщик или свой сервер.</p></div>
     <div class="card"><h3>Граница месяцев</h3><p>Пара 23:59:50 и 00:00:10 лежит в разных партициях и не сводится.</p></div>
-    <div class="card"><h3>Хранилище</h3><p>Ветка растёт на 1–2 МБ в день: дальше нужен объектный стор и настоящий сервер БД.</p></div>
+    <div class="card"><h3>Хранилище</h3><p>Ветка растёт на 1–2 МБ в день: дальше нужен объектный стор, а для многих пользователей — сервер БД.</p></div>
   </div>
 </section>
 
