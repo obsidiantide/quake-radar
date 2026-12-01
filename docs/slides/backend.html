@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Quake Radar — как работает backend</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  :root {
+    --bg: #07090d; --bg2: #0d1219; --panel: #111822; --line: #223042; --body: #b4c0cf; --muted: #7d8a9c;
+    --accent: #ff7a45; --accent2: #ff4d4d; --ok: #3fb950; --warn: #e3b341; --bad: #f85149; --blue: #58a6ff; --teal: #2dd4bf;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: Inter, "Segoe UI", sans-serif; color: var(--body); }
+  .s { width: 1280px; height: 720px; position: relative; overflow: hidden; page-break-after: always; padding: 50px 66px 46px; display: flex; flex-direction: column; background: var(--bg); }
+  .s:last-child { page-break-after: auto; }
+  .s::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+    background-image: linear-gradient(rgba(255,255,255,.022) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.022) 1px, transparent 1px);
+    background-size: 40px 40px; -webkit-mask-image: radial-gradient(ellipse at 70% 15%, #000 8%, transparent 70%); mask-image: radial-gradient(ellipse at 70% 15%, #000 8%, transparent 70%); }
+  .glow { position: absolute; border-radius: 50%; pointer-events: none; z-index: 0; }
+  .g1 { width: 700px; height: 700px; right: -260px; top: -330px; background: radial-gradient(circle, rgba(255,122,69,.2), transparent 65%); }
+  .g2 { width: 600px; height: 600px; left: -260px; bottom: -330px; background: radial-gradient(circle, rgba(88,166,255,.11), transparent 65%); }
+  .s > *:not(.glow):not(.foot):not(.seis) { position: relative; z-index: 1; }
+  .kick { display: inline-flex; align-items: center; gap: 10px; font-size: 12.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; }
+  .kick .n { font-family: "JetBrains Mono", monospace; color: var(--muted); letter-spacing: 0; }
+  h1 { font-size: 80px; line-height: .98; font-weight: 900; color: #fff; letter-spacing: -.03em; }
+  h2 { font-size: 36px; line-height: 1.1; font-weight: 800; color: #fff; letter-spacing: -.02em; margin-bottom: 22px; max-width: 1100px; }
+  h2 em, h1 em { font-style: normal; color: #ff8a5c; }
+  h3 { font-size: 18px; font-weight: 700; color: #fff; margin-bottom: 6px; }
+  p { font-size: 16.5px; line-height: 1.5; }
+  b, strong { color: #fff; font-weight: 700; }
+  code, .mono { font-family: "JetBrains Mono", Consolas, monospace; font-size: .86em; color: #ffb08a; }
+  .foot { position: absolute; left: 66px; right: 66px; bottom: 20px; display: flex; justify-content: space-between; font-size: 11.5px; color: #4a5768; letter-spacing: .05em; z-index: 1; }
+  .col { display: flex; flex-direction: column; gap: 14px; } .row { display: flex; gap: 10px; align-items: center; }
+  .g2c { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; } .g3c { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; } .g4c { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .card { background: linear-gradient(180deg, var(--panel), var(--bg2)); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; }
+  .card p { font-size: 15px; color: var(--body); line-height: 1.45; }
+  .card.hot { border-color: rgba(255,122,69,.45); box-shadow: 0 20px 60px -34px rgba(255,122,69,.55); }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; }
+  .t-b { background: rgba(88,166,255,.14); color: #8cc4ff; } .t-t { background: rgba(45,212,191,.14); color: #7ee8d9; } .t-g { background: rgba(63,185,80,.14); color: #7ee28d; }
+  .t-o { background: rgba(255,122,69,.14); color: #ffb08a; } .t-r { background: rgba(248,81,73,.14); color: #ff8f88; } .t-y { background: rgba(227,179,65,.14); color: #f2cf73; }
+  pre { font-family: "JetBrains Mono", monospace; font-size: 12.5px; line-height: 1.55; background: #05070a; border: 1px solid var(--line); color: #d6dee8; border-radius: 12px; padding: 14px 16px; white-space: pre-wrap; }
+  pre .k { color: #79c0ff; } pre .v { color: #ffa657; } pre .c { color: #6e7b8c; } pre .g { color: #3fb950; } pre .r { color: #f85149; } pre .y { color: #e3b341; } pre .f { color: #d2a8ff; }
+  .num { width: 32px; height: 32px; flex: none; border-radius: 10px; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 15px; }
+  .step { display: flex; gap: 14px; align-items: flex-start; } .step p { font-size: 15.5px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  th { text-align: left; font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 700; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  td { padding: 10px 12px; border-bottom: 1px solid #1a2432; color: var(--body); vertical-align: top; line-height: 1.4; }
+  td:first-child { color: #fff; font-weight: 600; }
+  .big { font-size: 56px; font-weight: 900; color: #fff; line-height: .95; letter-spacing: -.03em; } .big.or { color: #ff8a5c; }
+  .bigl { font-size: 14px; color: var(--muted); margin-top: 8px; line-height: 1.4; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; }
+  .c-ok { background: rgba(63,185,80,.15); color: #7ee28d; } .c-warn { background: rgba(227,179,65,.15); color: #f2cf73; } .c-bad { background: rgba(248,81,73,.15); color: #ff8f88; }
+  .flow { display: flex; align-items: stretch; gap: 0; }
+  .fn { flex: 1; position: relative; margin-right: 24px; } .fn:last-child { margin-right: 0; }
+  .fn .card { height: 100%; padding: 14px 14px; } .fn .card p { font-size: 13px; }
+  .fn:not(:last-child)::after { content: ""; position: absolute; right: -20px; top: 50%; width: 16px; height: 2px; background: var(--accent); }
+  .fn:not(:last-child)::before { content: ""; position: absolute; right: -22px; top: calc(50% - 5px); border-left: 7px solid var(--accent); border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+  .mod { display: flex; gap: 12px; align-items: baseline; padding: 9px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+  .mod .f { font: 700 14px "JetBrains Mono", monospace; color: #ffb08a; min-width: 130px; } .mod .d { font-size: 14px; flex: 1; } .mod .l { font: 600 12.5px "JetBrains Mono", monospace; color: var(--muted); }
+  .title { justify-content: center; }
+  .title .sub { font-size: 24px; margin-top: 20px; max-width: 800px; line-height: 1.45; }
+  .stats { margin-top: 40px; display: flex; gap: 44px; }
+  .stats div { font-size: 12.5px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+  .stats b { display: block; font-size: 34px; color: #fff; letter-spacing: -.02em; margin-bottom: 2px; text-transform: none; font-weight: 800; }
+  .seis { position: absolute; left: 0; right: 0; bottom: 30px; opacity: .85; z-index: 0; }
+  .tl { position: relative; height: 4px; background: var(--line); border-radius: 4px; margin: 34px 0 14px; }
+  .tl i { position: absolute; top: -6px; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 3px solid var(--bg); }
+
+  /* larger type for sparse slides */
+  .lg pre { font-size: 14.5px; line-height: 1.6; padding: 16px 18px; }
+  .lg .card p { font-size: 17px; } .lg .card { padding: 20px 22px; }
+  .lg table { font-size: 16.5px; } .lg td { padding: 13px 12px; } .lg th { font-size: 12.5px; }
+  .lg .step p { font-size: 17.5px; } .lg .step { gap: 16px; } .lg .num { width: 36px; height: 36px; }
+  .lg .mod { padding: 15px 16px; } .lg .mod .d { font-size: 16px; } .lg .mod .f { font-size: 15.5px; min-width: 160px; } .lg .mod .l { font-size: 14px; }
+  .lg h3 { font-size: 20px; } .lg .col { gap: 18px; }
+  .s2 .fn .card { padding: 18px 16px; } .s2 .fn .card p { font-size: 15px; } .s2 .fn .card h3 { font-size: 20px; }
+  .s2 .g3c .card { padding: 20px 22px; } .s2 .g3c .card p { font-size: 17px; } .s2 .g3c .card h3 { font-size: 20px; } .s2 .g3c { margin-top: 34px !important; }
+  .lg .tl { margin: 40px 0 20px; }
+</style>
+</head>
+<body>
+
+<!-- 1 TITLE -->
+<section class="s title">
+  <div class="glow g1"></div><div class="glow g2"></div>
+  <svg class="seis" width="1280" height="150" viewBox="0 0 1280 150" fill="none"><path d="M0 75 H760 L774 66 L788 86 L800 54 L814 98 L828 28 L844 128 L860 10 L878 138 L896 38 L912 112 L928 56 L942 92 L956 68 L972 82 L992 75 H1280" stroke="#ff7a45" stroke-opacity=".75" stroke-width="2.5"/></svg>
+  <div class="kick">Backend · под капотом</div>
+  <h1>Как работает<br><em>Quake Radar</em></h1>
+  <p class="sub">Путь одного землетрясения: от API двух агентств через сырой слой, SQL-сведение и проверки качества до сайта.</p>
+  <div class="stats">
+    <div><b>1 342</b>строки Python и SQL</div>
+    <div><b>12</b>модулей</div>
+    <div><b>9</b>задач в графе</div>
+    <div><b>6</b>проверок качества</div>
+  </div>
+</section>
+
+<!-- 2 OVERVIEW -->
+<section class="s s2">
+  <div class="glow g1"></div>
+  <div class="kick"><span class="n">01</span> Общая картина</div>
+  <h2>Пять шагов, <em>два указателя</em>, ни одного сервера</h2>
+  <div class="flow">
+    <div class="fn"><div class="card"><span class="tag t-b">Extract</span><h3 style="margin-top:10px">Загрузка</h3><p>HTTP GET к EMSC и USGS, файл GeoNames. Повторы с паузой.</p></div></div>
+    <div class="fn"><div class="card"><span class="tag t-y">Raw</span><h3 style="margin-top:10px">Сырой слой</h3><p>Ответ как есть в gzip, плюс sha256 и параметры запроса.</p></div></div>
+    <div class="fn"><div class="card"><span class="tag t-g">Transform</span><h3 style="margin-top:10px">DuckDB SQL</h3><p>Нормализация, upsert, сведение двух агентств, обогащение.</p></div></div>
+    <div class="fn"><div class="card hot"><span class="tag t-r">Gate</span><h3 style="margin-top:10px">Проверки</h3><p>6 проверок на кандидате. Провал — публикации нет.</p></div></div>
+    <div class="fn"><div class="card"><span class="tag t-t">Publish</span><h3 style="margin-top:10px">Публикация</h3><p>Атомарно в final, затем JSON для сайта и журнал запуска.</p></div></div>
+  </div>
+  <div class="g3c" style="margin-top:22px">
+    <div class="card"><h3>Оркестратор</h3><p>Свой DAG на 83 строки: явные зависимости, статусы <span class="mono">success / partial / failed</span>.</p></div>
+    <div class="card"><h3>Расписание</h3><p>GitHub Actions, cron <span class="mono">*/30</span>, ручной запуск с параметрами.</p></div>
+    <div class="card"><h3>Хранилище</h3><p>Файлы Parquet и JSON в ветке git <span class="mono">data</span>. Сайт читает только слой <span class="mono">serve</span>.</p></div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>02</span></div>
+</section>
+
+<!-- 3 CODE MAP -->
+<section class="s lg">
+  <div class="glow g2"></div>
+  <div class="kick"><span class="n">02</span> Карта кода</div>
+  <h2>Пакет <em>quake/</em>: у каждого файла своя задача</h2>
+  <div class="g2c" style="gap:10px 22px">
+    <div class="col" style="gap:8px">
+      <div class="mod"><span class="f">config.py</span><span class="d">регион, порог, допуски, пути слоёв</span><span class="l">51</span></div>
+      <div class="mod"><span class="f">sources.py</span><span class="d">extract: EMSC, USGS, GeoNames</span><span class="l">123</span></div>
+      <div class="mod"><span class="f">stream.py</span><span class="d">WebSocket EMSC в сырой слой</span><span class="l">67</span></div>
+      <div class="mod"><span class="f">storage.py</span><span class="d">raw-файлы, state.json, журнал запусков</span><span class="l">84</span></div>
+      <div class="mod"><span class="f">transform.py</span><span class="d">raw → stage → final, кандидат, публикация</span><span class="l">270</span></div>
+      <div class="mod"><span class="f">sql/unify_events.sql</span><span class="d">сведение EMSC↔USGS, ближайший город</span><span class="l">86</span></div>
+    </div>
+    <div class="col" style="gap:8px">
+      <div class="mod"><span class="f">checks.py</span><span class="d">6 проверок качества на кандидате</span><span class="l">77</span></div>
+      <div class="mod"><span class="f">dag.py</span><span class="d">топологический порядок, статусы задач</span><span class="l">83</span></div>
+      <div class="mod"><span class="f">pipeline.py</span><span class="d">граф из 9 задач и жизненный цикл запуска</span><span class="l">172</span></div>
+      <div class="mod"><span class="f">export.py</span><span class="d">слой serve: events, daily, health, runs</span><span class="l">109</span></div>
+      <div class="mod"><span class="f">alerts.py</span><span class="d">alerts.json и GitHub issue о сбое</span><span class="l">101</span></div>
+      <div class="mod"><span class="f">__main__.py</span><span class="d">CLI: run, backfill, stream, status, rebuild</span><span class="l">119</span></div>
+    </div>
+  </div>
+  <p style="margin-top:20px;color:var(--muted);font-size:14.5px">Плюс <span class="mono">tests/test_core.py</span> — 149 строк, 7 тестов логики преобразований.</p>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>03</span></div>
+</section>
+
+<!-- 4 CONFIG -->
+<section class="s lg">
+  <div class="glow g1"></div>
+  <div class="kick"><span class="n">03</span> Конфигурация</div>
+  <h2>Все допуски в одном файле: <em>config.py</em></h2>
+  <div style="display:grid;grid-template-columns:1.1fr 1fr;gap:26px">
+    <table>
+      <tr><th>Параметр</th><th>Значение</th><th>Зачем</th></tr>
+      <tr><td>REGION</td><td class="mono">36–46°N · 40–56°E · M≥2</td><td>Кавказ и Каспий</td></tr>
+      <tr><td>HOME</td><td class="mono">40.4093, 49.8671</td><td>Баку: расстояния, тревоги</td></tr>
+      <tr><td>OVERLAP_HOURS</td><td class="mono">6</td><td>ловить уточнения агентств</td></tr>
+      <tr><td>INITIAL_LOOKBACK</td><td class="mono">30 дней</td><td>первая загрузка</td></tr>
+      <tr><td>MATCH_SECONDS / KM</td><td class="mono">60 с · 100 км</td><td>одно событие у двух агентств</td></tr>
+      <tr><td>ALERT_NEAR</td><td class="mono">300 км · M≥3.5</td><td>тревога рядом с Баку</td></tr>
+      <tr><td>ALERT_REGION</td><td class="mono">M≥5.0</td><td>сильное в регионе</td></tr>
+      <tr><td>STALE_HOURS</td><td class="mono">3</td><td>источник «устарел»</td></tr>
+    </table>
+    <div class="col">
+<pre><span class="c"># слои данных = пути, меняются одной переменной</span>
+DATA_DIR  = <span class="f">Path</span>(os.environ.get(<span class="v">"QUAKE_DATA_DIR"</span>, <span class="v">"data"</span>))
+RAW_DIR   = DATA_DIR / <span class="v">"raw"</span>
+STAGE_DIR = DATA_DIR / <span class="v">"stage"</span>
+FINAL_DIR = DATA_DIR / <span class="v">"final"</span>
+SERVE_DIR = DATA_DIR / <span class="v">"serve"</span>
+META_DIR  = DATA_DIR / <span class="v">"meta"</span></pre>
+      <div class="card hot"><p>Локально данные лежат в <span class="mono">./data</span>, в GitHub Actions — в чекауте ветки <span class="mono">data</span>. Код один и тот же, меняется только <span class="mono">QUAKE_DATA_DIR</span>.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>04</span></div>
+</section>
+
+<!-- 5 EXTRACT -->
+<section class="s">
+  <div class="glow g2"></div>
+  <div class="kick"><span class="n">04</span> Extract</div>
+  <h2>Загрузка: <em>повторы, окно, сначала raw</em></h2>
+  <div class="g2c">
+    <div class="col">
+<pre><span class="k">def</span> <span class="f">_get</span>(url, params=<span class="v">None</span>, retries=<span class="v">3</span>):
+    <span class="k">for</span> attempt <span class="k">in</span> range(retries):
+        <span class="k">try</span>:
+            r = requests.get(url, params=params,
+                  timeout=<span class="v">60</span>, headers={<span class="v">"User-Agent"</span>: UA})
+            <span class="k">if</span> r.status_code <span class="k">in</span> (<span class="v">200</span>, <span class="v">204</span>):  <span class="c"># 204 = пусто, это норма</span>
+                <span class="k">return</span> r
+            last = SourceError(<span class="v">f"HTTP {r.status_code}"</span>)
+        <span class="k">except</span> requests.RequestException <span class="k">as</span> e:
+            last = e
+        time.sleep(<span class="v">2</span> ** attempt)            <span class="c"># 1 с, 2 с, 4 с</span>
+    <span class="k">raise</span> SourceError(last)</pre>
+<pre><span class="k">def</span> <span class="f">window</span>(source, state, start, end):
+    <span class="k">if</span> start: <span class="k">return</span> {starttime, endtime}   <span class="c"># backfill</span>
+    wm = state[<span class="v">"watermarks"</span>].get(source)
+    since = wm - 6h <span class="k">if</span> wm <span class="k">else</span> now - 30d
+    <span class="k">return</span> {<span class="v">"updatedafter"</span>: since, ...}</pre>
+    </div>
+    <div class="col">
+      <div class="step"><div class="num">1</div><p><b>Запрос FDSN:</b> регион, <code>minmagnitude=2</code>, <code>orderby=time-asc</code>, <code>limit=20000</code>, окно <code>updatedafter</code>.</p></div>
+      <div class="step"><div class="num">2</div><p><b>Сначала raw:</b> тело ответа пишется на диск, и только потом считаются строки и watermark.</p></div>
+      <div class="step"><div class="num">3</div><p><b>Watermark</b> = максимум <code>updated</code> из ответа. Двигается после записи в raw.</p></div>
+      <div class="step"><div class="num">4</div><p><b>Backfill</b> режет период на куски по 30 дней и вызывает те же функции.</p></div>
+      <div class="step"><div class="num">5</div><p><b>GeoNames</b> качается не чаще раза в 30 дней: файл меняется редко, а весит 3,3 МБ.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>05</span></div>
+</section>
+
+<!-- 6 RAW LAYER -->
+<section class="s lg">
+  <div class="glow g1"></div>
+  <div class="kick"><span class="n">05</span> Сырой слой</div>
+  <h2>Ответ источника <em>как есть</em> и больше не меняется</h2>
+  <div class="g2c">
+    <div class="col">
+<pre><span class="y">raw/</span>
+├─ <span class="y">emsc/</span>dt=2026-12-01/
+│    ├─ 061813_20261201T061812-f3e75d.json.gz
+│    └─ 061813_20261201T061812-f3e75d.meta.json
+├─ <span class="y">usgs/</span>dt=2026-12-01/ …
+└─ <span class="y">geonames/</span>dt=2026-11-25/cities15000.zip</pre>
+      <div class="card"><p>Имя файла = <b>время + id запуска</b>. Файлы сортируются по имени ровно в порядке загрузки, поэтому указателю трансформации хватает одной строки.</p></div>
+      <div class="card hot"><p><b>Зачем хранить сырое:</b> можно пересобрать stage и final после правки парсера (<span class="mono">quake rebuild</span>) и показать, откуда взялась любая цифра.</p></div>
+    </div>
+<pre><span class="c">// .meta.json рядом с каждым файлом (реальный)</span>
+{
+  <span class="k">"source"</span>: <span class="v">"emsc"</span>,
+  <span class="k">"run_id"</span>: <span class="v">"20261201T061812-f3e75d"</span>,
+  <span class="k">"fetched_at"</span>: <span class="v">"2026-12-01T06:18:13Z"</span>,
+  <span class="k">"params"</span>: {
+    <span class="k">"minlat"</span>: <span class="v">36.0</span>, <span class="k">"maxlat"</span>: <span class="v">46.0</span>,
+    <span class="k">"minlon"</span>: <span class="v">40.0</span>, <span class="k">"maxlon"</span>: <span class="v">56.0</span>,
+    <span class="k">"minmag"</span>: <span class="v">2.0</span>,
+    <span class="k">"updatedafter"</span>: <span class="v">"2026-11-30T09:53:03"</span>
+  },
+  <span class="k">"bytes"</span>: <span class="v">614</span>,
+  <span class="k">"sha256"</span>: <span class="v">"490adb1fb4a8…de5146"</span>
+}</pre>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>06</span></div>
+</section>
+
+<!-- 7 WHERE STORED -->
+<section class="s lg">
+  <div class="glow g2"></div>
+  <div class="kick"><span class="n">06</span> Хранение</div>
+  <h2>Где хранятся данные: <em>честный ответ</em></h2>
+  <div class="g3c">
+    <div class="card hot">
+      <span class="tag t-o">Хранилище</span>
+      <h3 style="margin-top:12px">Файлы с понятной структурой</h3>
+      <p>Parquet и JSON по слоям <span class="mono">raw / stage / final / serve / meta</span>. Лежат в ветке git <span class="mono">data</span>: история коммитов = версии данных.</p>
+    </div>
+    <div class="card hot">
+      <span class="tag t-g">Движок</span>
+      <h3 style="margin-top:12px">DuckDB: база данных в процессе</h3>
+      <p>Аналитическая БД без сервера. Через неё идут все SQL-преобразования, она читает и пишет Parquet напрямую.</p>
+    </div>
+    <div class="card">
+      <span class="tag t-y">Чего нет</span>
+      <h3 style="margin-top:12px">Сервера БД</h3>
+      <p>Нет PostgreSQL и нет постоянно работающего сервера: запуск идёт 2 секунды в задаче GitHub Actions, сервер был бы лишним.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:20px;padding:18px 24px">
+    <p style="font-size:16.5px"><b>Как отвечать:</b> «У нас есть слой хранения с разделением сырых и итоговых данных. Обработка — в DuckDB, это встроенная аналитическая база данных; хранится всё в Parquet. Задание прямо разрешает: база, хранилище, data lake или файлы с понятной структурой».</p>
+  </div>
+  <div class="g4c" style="margin-top:16px">
+    <div class="card" style="padding:14px 16px"><div class="mono" style="color:#fff">raw</div><p>3,4 МБ · 135 файлов</p></div>
+    <div class="card" style="padding:14px 16px"><div class="mono" style="color:#fff">stage</div><p>Parquet по месяцам</p></div>
+    <div class="card" style="padding:14px 16px"><div class="mono" style="color:#fff">final</div><p>38 КБ · 286 событий</p></div>
+    <div class="card" style="padding:14px 16px"><div class="mono" style="color:#fff">serve</div><p>5 JSON для сайта</p></div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>07</span></div>
+</section>
+
+<!-- 8 STREAM -->
+<section class="s lg">
+  <div class="glow g1"></div>
+  <div class="kick"><span class="n">07</span> Поток</div>
+  <h2>WebSocket EMSC: <em>микробатчи в тот же raw</em></h2>
+  <div class="g2c">
+    <div class="col">
+<pre><span class="k">async def</span> <span class="f">listen</span>(flush_seconds=<span class="v">60</span>):
+    buffer = []
+    <span class="k">while True</span>:
+        <span class="k">try</span>:
+            <span class="k">async with</span> websockets.connect(WS_URL,
+                    ping_interval=<span class="v">15</span>) <span class="k">as</span> ws:
+                backoff = <span class="v">1</span>
+                <span class="k">while True</span>:
+                    msg = <span class="k">await</span> ws.recv()
+                    <span class="k">if</span> in_region(msg[<span class="v">"data"</span>]):
+                        buffer.append(msg[<span class="v">"data"</span>])
+                    <span class="k">if</span> time_to_flush: flush()
+        <span class="k">except</span> (OSError, WebSocketException):
+            flush(); <span class="k">await</span> sleep(backoff)
+            backoff = min(backoff * <span class="v">2</span>, <span class="v">300</span>)</pre>
+    </div>
+    <div class="col">
+      <div class="step"><div class="num">1</div><p>Подписка на <code>wss://www.seismicportal.eu/standing_order/websocket</code>: EMSC присылает <b>каждое новое и обновлённое событие в мире</b>.</p></div>
+      <div class="step"><div class="num">2</div><p><code>in_region()</code> оставляет только наш регион и M≥2. Остальное отбрасывается сразу.</p></div>
+      <div class="step"><div class="num">3</div><p>Раз в 60 секунд буфер сбрасывается в <code>raw/emsc/…</code> тем же форматом, что и REST. <b>Трансформация не знает, откуда пришёл файл.</b></p></div>
+      <div class="step"><div class="num">4</div><p>Обрыв связи: сброс буфера и переподключение с паузой <b>1 → 2 → 4 … 300 с</b>.</p></div>
+      <div class="card hot" style="padding:12px 16px"><p>В облаке постоянного процесса нет, там поток заменяет REST-опрос EMSC раз в 30 минут. Сервис <span class="mono">stream</span> работает в <span class="mono">docker compose</span>.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>08</span></div>
+</section>
+
+<!-- 9 STATE -->
+<section class="s lg">
+  <div class="glow g2"></div>
+  <div class="kick"><span class="n">08</span> Инкрементальность</div>
+  <h2>Состояние запуска: <em>meta/state.json</em></h2>
+  <div class="g2c">
+    <div class="col">
+<pre><span class="c">// реальный state.json (сокращён)</span>
+{
+  <span class="k">"watermarks"</span>: {
+    <span class="k">"emsc"</span>:     <span class="v">"2026-11-30T15:53:03Z"</span>,
+    <span class="k">"usgs"</span>:     <span class="v">"2026-11-27T22:26:46Z"</span>,
+    <span class="k">"geonames"</span>: <span class="v">"2026-11-25T08:17:43Z"</span>
+  },
+  <span class="k">"transform_pointer"</span>: {
+    <span class="k">"emsc"</span>: <span class="v">"raw/emsc/dt=2026-12-01/061813_….json.gz"</span>,
+    <span class="k">"usgs"</span>: <span class="v">"raw/usgs/dt=2026-12-01/061812_….json.gz"</span>
+  },
+  <span class="k">"last_status"</span>: <span class="v">"success"</span>
+}</pre>
+      <p style="font-size:14px;color:var(--muted)">Запись атомарная: сначала <span class="mono">.tmp</span>, потом <span class="mono">os.replace</span>, поэтому сбой не оставит полфайла.</p>
+    </div>
+    <div class="col">
+      <div class="card"><span class="tag t-b">watermarks</span><p style="margin-top:8px"><b>Что уже загружено.</b> Двигается сразу после записи ответа в raw. Следующий запрос: <code>updatedafter = watermark − 6 ч</code>.</p></div>
+      <div class="card"><span class="tag t-g">transform_pointer</span><p style="margin-top:8px"><b>Что уже опубликовано.</b> Последний обработанный raw-файл, двигается <b>только после publish</b>. Если проверки упали, следующий запуск обработает те же файлы.</p></div>
+      <div class="card hot"><span class="tag t-o">last_status</span><p style="margin-top:8px"><b>Для алертов.</b> Issue открывается только при переходе success → сбой и закрывается при обратном.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>09</span></div>
+</section>
+
+<!-- 10 NORMALIZE -->
+<section class="s lg">
+  <div class="glow g1"></div>
+  <div class="kick"><span class="n">09</span> Transform · разбор</div>
+  <h2>Два формата → <em>одна схема</em> stage</h2>
+  <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:24px">
+    <table style="font-size:14px">
+      <tr><th>Поле stage</th><th>USGS (GeoJSON)</th><th>EMSC (GeoJSON)</th></tr>
+      <tr><td>source_event_id</td><td class="mono">feature.id</td><td class="mono">properties.unid</td></tr>
+      <tr><td>event_time</td><td class="mono">time (мс)</td><td class="mono">time (ISO)</td></tr>
+      <tr><td>updated_at</td><td class="mono">updated (мс)</td><td class="mono">lastupdate</td></tr>
+      <tr><td>lat · lon · depth</td><td class="mono">coordinates[1,0,2]</td><td class="mono">lat · lon · depth</td></tr>
+      <tr><td>mag · mag_type</td><td class="mono">mag · magType</td><td class="mono">mag · magtype</td></tr>
+      <tr><td>place</td><td class="mono">place</td><td class="mono">flynn_region.title()</td></tr>
+      <tr><td>event_type</td><td class="mono">type</td><td class="mono">ke,se,fe → earthquake</td></tr>
+      <tr><td>status</td><td class="mono">reviewed / …</td><td class="mono">automatic</td></tr>
+    </table>
+    <div class="col">
+      <div class="card"><h3>Карантин</h3><p>Запись без id, времени или координат не роняет запуск: она уходит в <span class="mono">meta/quarantine.jsonl</span> с текстом ошибки и первыми 2000 символами записи.</p></div>
+      <div class="card hot"><h3>Значения не фильтруются</h3><p><span class="mono">mag = 42</span> специально проходит дальше: поймать её должна проверка качества, иначе проблема источника осталась бы незамеченной.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>10</span></div>
+</section>
+
+<!-- 11 STAGE UPSERT -->
+<section class="s lg">
+  <div class="glow g2"></div>
+  <div class="kick"><span class="n">10</span> Transform · stage</div>
+  <h2>Upsert по месяцам: <em>остаётся последняя ревизия</em></h2>
+  <div class="g2c">
+    <div class="col">
+<pre><span class="c">-- stage/&lt;src&gt;/month=YYYY-MM.parquet</span>
+<span class="k">COPY</span> (
+  <span class="k">SELECT</span> * <span class="k">FROM</span> part            <span class="c">-- старое + новое</span>
+  <span class="k">QUALIFY</span> row_number() <span class="k">OVER</span> (
+    <span class="k">PARTITION BY</span> source_event_id
+    <span class="k">ORDER BY</span> updated_at <span class="k">DESC NULLS LAST</span>,
+             loaded_at  <span class="k">DESC</span>) = <span class="v">1</span>
+  <span class="k">ORDER BY</span> event_time
+) <span class="k">TO</span> <span class="v">'_candidate/stage/emsc/month=2026-11.parquet'</span>
+  (FORMAT parquet)</pre>
+      <div class="card"><p>Перекрытие в 6 часов даёт повторы одного события. Окно <span class="mono">QUALIFY … = 1</span> оставляет самую свежую ревизию, поэтому «M3.0 → M3.4» заменяется, а не дублируется.</p></div>
+    </div>
+    <div class="col">
+      <div class="step"><div class="num">1</div><p>Читаются только <b>raw-файлы после указателя</b> трансформации.</p></div>
+      <div class="step"><div class="num">2</div><p>Определяются <b>затронутые месяцы</b>; остальные партиции не трогаются.</p></div>
+      <div class="step"><div class="num">3</div><p>Для каждого месяца: существующая партиция + новые строки → upsert.</p></div>
+      <div class="step"><div class="num">4</div><p>Результат пишется в <b><span class="mono">_candidate/</span></b>, а не в рабочие папки.</p></div>
+      <div class="card hot" style="padding:12px 16px"><p><b>Идемпотентность:</b> повторный запуск и повторный backfill за 87 дней дали те же события без дублей (проверено тестом).</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>11</span></div>
+</section>
+
+<!-- 12 UNIFY -->
+<section class="s lg">
+  <div class="glow g1"></div>
+  <div class="kick"><span class="n">11</span> Transform · сведение</div>
+  <h2>unify_events.sql: <em>цепочка из CTE</em></h2>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px">
+    <span class="tag t-b">pairs</span>→<span class="tag t-b">ranked</span>→<span class="tag t-b">matches</span>→
+    <span class="tag t-g">matched</span><span class="tag t-g">emsc_only</span><span class="tag t-g">usgs_only</span>→<span class="tag t-o">unified</span>→<span class="tag t-y">nearest</span>→<span class="tag t-r">final</span>
+  </div>
+  <div class="g2c">
+<pre><span class="c">-- pairs: кандидаты</span>
+<span class="k">FROM</span> stg_emsc e <span class="k">JOIN</span> stg_usgs u
+  <span class="k">ON</span> abs(epoch(e.event_time) - epoch(u.event_time)) &lt;= <span class="v">60</span>
+<span class="k">WHERE</span> hav_km(e.lat,e.lon,u.lat,u.lon) &lt;= <span class="v">100</span>
+
+<span class="c">-- ranked: лучшая пара на обеих сторонах</span>
+row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> emsc_id
+   <span class="k">ORDER BY</span> dt_s + dist_km / <span class="v">10</span>) <span class="k">AS</span> r_e,
+row_number() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> usgs_id
+   <span class="k">ORDER BY</span> dt_s + dist_km / <span class="v">10</span>) <span class="k">AS</span> r_u
+<span class="c">-- matches: WHERE r_e = 1 AND r_u = 1</span></pre>
+    <div class="col">
+<pre><span class="c">-- matched: решение для пары</span>
+<span class="k">CASE WHEN</span> u.status = <span class="v">'reviewed'</span>
+     <span class="k">THEN</span> u.mag <span class="k">ELSE</span> e.mag <span class="k">END</span> <span class="k">AS</span> mag,
+...  e.mag <span class="k">AS</span> mag_emsc, u.mag <span class="k">AS</span> mag_usgs,
+<span class="v">'emsc+usgs'</span> <span class="k">AS</span> sources</pre>
+      <div class="card"><p><b>emsc_only / usgs_only:</b> события без пары идут как есть. <b>event_id</b> берётся от id EMSC, пока событие есть в EMSC; событие только из USGS получает id <span class="mono">usgs:…</span>. USGS обычно публикует позже, поэтому id чаще всего стабилен.</p></div>
+      <div class="card hot"><p>Пример: Мамрух, 1 октября. EMSC M4.2, USGS M4.5 → одна строка, M4.5, обе магнитуды в колонках.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>12</span></div>
+</section>
+
+<!-- 13 ENRICH -->
+<section class="s lg">
+  <div class="glow g2"></div>
+  <div class="kick"><span class="n">12</span> Transform · обогащение</div>
+  <h2>Расстояния считает <em>SQL</em>: гаверсинус и arg_min</h2>
+  <div class="g2c">
+    <div class="col">
+<pre><span class="k">CREATE MACRO</span> <span class="f">hav_km</span>(lat1, lon1, lat2, lon2) <span class="k">AS</span>
+  <span class="v">2</span> * <span class="v">6371</span> * asin(sqrt(
+    pow(sin(radians(lat2 - lat1) / <span class="v">2</span>), <span class="v">2</span>) +
+    cos(radians(lat1)) * cos(radians(lat2)) *
+    pow(sin(radians(lon2 - lon1) / <span class="v">2</span>), <span class="v">2</span>)));</pre>
+<pre><span class="c">-- ближайший город из GeoNames</span>
+<span class="k">SELECT</span> ev.event_id,
+  arg_min(c.name,         hav_km(ev.lat,ev.lon,c.lat,c.lon)),
+  arg_min(c.country_code, hav_km(ev.lat,ev.lon,c.lat,c.lon)),
+  min(hav_km(ev.lat,ev.lon,c.lat,c.lon))
+<span class="k">FROM</span> unified ev <span class="k">CROSS JOIN</span> cities c
+<span class="k">GROUP BY</span> ev.event_id</pre>
+    </div>
+    <div class="col">
+      <div class="card"><h3>Что добавляется к каждому событию</h3><p><span class="mono">nearest_city</span> · <span class="mono">country_code</span> · <span class="mono">nearest_city_km</span> · <span class="mono">dist_home_km</span> (расстояние до Баку).</p></div>
+      <div class="card"><h3>Почему CROSS JOIN не страшен</h3><p>В справочнике региона 863 города, событий за месяц — десятки. Перебор мгновенный, а запрос остаётся читаемым.</p></div>
+      <div class="card hot"><h3>Результат на сайте</h3><p>Карточка: <b>292 км до Баку</b>, ближайший город Закатала, 13 км. Всё это посчитано в SQL, а не в браузере.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>13</span></div>
+</section>
+
+<!-- 14 QUALITY -->
+<section class="s lg">
+  <div class="glow g1"></div>
+  <div class="kick"><span class="n">13</span> Quality gate</div>
+  <h2>Шесть проверок <em>на кандидате</em></h2>
+  <div class="g2c">
+    <table style="font-size:13.5px">
+      <tr><th>Проверка</th><th>Условие провала (SQL)</th></tr>
+      <tr><td>not_null_keys</td><td class="mono">event_id/time/lat/lon/mag IS NULL</td></tr>
+      <tr><td>value_ranges</td><td class="mono">координаты вне региона ±0.5°, mag ∉ [−1,10], глубина ∉ [−10,800]</td></tr>
+      <tr><td>unique_event_id</td><td class="mono">count(*) − count(DISTINCT event_id)</td></tr>
+      <tr><td>no_future_events</td><td class="mono">event_time &gt; now + 10 мин</td></tr>
+      <tr><td>daily_volume</td><td class="mono">день с n &gt; max(200, 10 × медиана)</td></tr>
+      <tr><td>enrichment_complete</td><td class="mono">nearest_city IS NULL</td></tr>
+    </table>
+    <div class="col">
+<pre><span class="k">def</span> <span class="f">check</span>(name, sql, detail):
+    n = con.execute(sql).fetchone()[<span class="v">0</span>]
+    results.append(CheckResult(name, n == <span class="v">0</span>, n, detail))
+
+<span class="c"># в pipeline.py</span>
+<span class="k">if</span> failed:
+    transform.discard_candidate()
+    <span class="k">raise</span> QualityGateFailed(<span class="v">f"blocked by checks: {failed}"</span>)</pre>
+      <div class="card hot"><p>Проверка = SQL, который считает <b>плохие строки</b>. Ноль — прошла. Результаты (число плохих строк и пояснение) пишутся в журнал запуска и видны на странице «Пайплайн».</p></div>
+      <div class="card"><p>Порог <span class="mono">daily_volume</span> не меньше 200: сильный афтершоковый рой честно даёт сотню событий за день.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>14</span></div>
+</section>
+
+<!-- 15 PUBLISH -->
+<section class="s lg">
+  <div class="glow g2"></div>
+  <div class="kick"><span class="n">14</span> Публикация</div>
+  <h2>Файл заменяется <em>целиком</em>, указатель идёт <em>последним</em></h2>
+  <div class="g2c">
+    <div class="col">
+<pre><span class="k">def</span> <span class="f">publish</span>(state, stats):
+    <span class="k">for</span> f <span class="k">in</span> sorted(cand.rglob(<span class="v">"*.parquet"</span>)):
+        target = DATA_DIR / f.relative_to(cand)
+        os.replace(f, target)       <span class="c"># атомарно</span>
+    shutil.rmtree(cand)
+    state[<span class="v">"transform_pointer"</span>].update(stats[<span class="v">"pointers"</span>])</pre>
+      <div class="card hot"><p><b>Порядок важен:</b> сначала проверки, потом файлы в рабочие папки, потом указатель. Указатель никогда не обгоняет данные.</p></div>
+    </div>
+    <div class="col">
+      <table style="font-size:14px">
+        <tr><th>Где упало</th><th>Что в итоге</th></tr>
+        <tr><td>до проверок</td><td>кандидат удалён, рабочие папки не тронуты</td></tr>
+        <tr><td>на проверках</td><td>кандидат удалён, указатель стоит, сайт не изменился</td></tr>
+        <tr><td>при publish</td><td>часть файлов заменена целиком; повторный запуск пересчитает те же месяцы идемпотентно</td></tr>
+        <tr><td>после publish</td><td>указатель не сохранён, повтор безопасен: upsert не плодит дубли</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>15</span></div>
+</section>
+
+<!-- 16 DAG -->
+<section class="s">
+  <div class="glow g1"></div>
+  <div class="kick"><span class="n">15</span> Оркестратор</div>
+  <h2>Свой DAG на 83 строки: <em>явные зависимости</em></h2>
+  <div class="card" style="padding:16px 18px">
+    <svg viewBox="0 0 1130 200" width="100%" fill="none">
+      <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff7a45"/></marker></defs>
+      <g stroke="#ff7a45" stroke-width="2" marker-end="url(#a)">
+        <path d="M180 36 C260 36 270 82 340 82"/><path d="M180 90 C260 90 270 86 340 86"/><path d="M180 150 H200"/>
+        <path d="M360 150 C400 150 410 128 420 108"/>
+        <path d="M500 86 H560"/><path d="M720 86 H780"/><path d="M940 86 C960 86 960 44 980 44"/><path d="M940 86 C960 86 960 134 980 134"/>
+      </g>
+      <g font-family="JetBrains Mono" font-size="13" fill="#fff">
+        <rect x="20" y="16" width="160" height="40" rx="9" fill="#17202c" stroke="#58a6ff"/><text x="34" y="41">extract_usgs*</text>
+        <rect x="20" y="70" width="160" height="40" rx="9" fill="#17202c" stroke="#58a6ff"/><text x="34" y="95">extract_emsc*</text>
+        <rect x="20" y="130" width="160" height="40" rx="9" fill="#17202c" stroke="#58a6ff"/><text x="34" y="155">extract_geonames*</text>
+        <rect x="200" y="130" width="160" height="40" rx="9" fill="#17202c" stroke="#3fb950"/><text x="226" y="155">stage_cities</text>
+        <rect x="340" y="66" width="160" height="40" rx="9" fill="#17202c" stroke="#3fb950"/><text x="378" y="91">transform</text>
+        <rect x="560" y="66" width="160" height="40" rx="9" fill="#2a1416" stroke="#f85149"/><text x="582" y="91">quality_checks</text>
+        <rect x="780" y="66" width="160" height="40" rx="9" fill="#17202c" stroke="#3fb950"/><text x="822" y="91">publish</text>
+        <rect x="980" y="24" width="140" height="40" rx="9" fill="#17202c" stroke="#2dd4bf"/><text x="996" y="49">export_events</text>
+        <rect x="980" y="114" width="140" height="40" rx="9" fill="#17202c" stroke="#2dd4bf"/><text x="996" y="139">export_alerts</text>
+      </g>
+      <text x="20" y="196" font-family="Inter" font-size="12.5" fill="#7d8a9c">* optional-задачи: их падение не останавливает граф</text>
+    </svg>
+  </div>
+  <div class="g2c" style="margin-top:14px">
+<pre><span class="k">def</span> <span class="f">run_dag</span>(tasks, ctx, runs):
+  <span class="k">for</span> task <span class="k">in</span> topo_order(tasks):
+    blocked = [d <span class="k">for</span> d <span class="k">in</span> task.deps
+      <span class="k">if</span> runs[d].status != <span class="v">"success"</span>
+      <span class="k">and not</span> (by_name[d].optional <span class="k">and</span>
+               runs[d].status == <span class="v">"failed"</span>)]
+    <span class="k">if</span> blocked: runs[task.name] = skipped; <span class="k">continue</span>
+    <span class="k">try</span>: result = task.fn(ctx)    <span class="c"># success</span>
+    <span class="k">except</span> Exception <span class="k">as</span> e: ...   <span class="c"># failed, записана</span></pre>
+    <div class="col" style="gap:10px">
+      <div class="card" style="padding:12px 16px"><p><span class="chip c-ok">success</span> всё прошло &nbsp; <span class="chip c-warn">partial</span> упала optional-задача &nbsp; <span class="chip c-bad">failed</span> упала обязательная</p></div>
+      <div class="card" style="padding:12px 16px"><p>После падения обязательной задачи всё ниже по графу получает <b>skipped</b>. Циклы отлавливает <span class="mono">topo_order</span> (есть тест).</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>16</span></div>
+</section>
+
+<!-- 17 RUN LIFECYCLE -->
+<section class="s lg">
+  <div class="glow g2"></div>
+  <div class="kick"><span class="n">16</span> Жизненный цикл запуска</div>
+  <h2>Что делает <em>pipeline.run()</em>, шаг за шагом</h2>
+  <div class="g2c">
+    <div class="col" style="gap:11px">
+      <div class="step"><div class="num">1</div><p><b>load_state</b> и новый <code>run_id</code> вида <code>20261201T061812-f3e75d</code>.</p></div>
+      <div class="step"><div class="num">2</div><p><b>run_dag</b>: 9 задач по графу, у каждой статус и время.</p></div>
+      <div class="step"><div class="num">3</div><p><b>Статус запуска</b>: failed / partial / success по правилу из прошлого слайда.</p></div>
+      <div class="step"><div class="num">4</div><p><b>Если failed:</b> кандидат удаляется. Watermark успешных extract всё равно сохраняется: данные в raw уже безопасны.</p></div>
+      <div class="step"><div class="num">5</div><p><b>runs.jsonl:</b> одна строка на запуск (даже неудачный).</p></div>
+      <div class="step"><div class="num">6</div><p><b>Алерт</b> только при смене состояния: issue в GitHub открывается или закрывается.</p></div>
+      <div class="step"><div class="num">7</div><p><b>health.json</b> пересобирается всегда: сайт видит правду и после сбоя.</p></div>
+    </div>
+    <div class="col">
+<pre><span class="c">// строка runs.jsonl (сокращена)</span>
+{
+ <span class="k">"run_id"</span>: <span class="v">"20261201T061812-f3e75d"</span>,
+ <span class="k">"mode"</span>: <span class="v">"scheduled"</span>,
+ <span class="k">"status"</span>: <span class="v">"success"</span>,
+ <span class="k">"duration_s"</span>: <span class="v">1.7</span>,
+ <span class="k">"rows_raw"</span>: {<span class="k">"usgs"</span>: <span class="v">1</span>, <span class="k">"emsc"</span>: <span class="v">1</span>},
+ <span class="k">"bytes_raw"</span>: <span class="v">1743</span>,
+ <span class="k">"checks"</span>: [{<span class="k">"name"</span>:<span class="v">"value_ranges"</span>,
+    <span class="k">"passed"</span>: <span class="v">true</span>, <span class="k">"failing_rows"</span>: <span class="v">0</span>}, …],
+ <span class="k">"tasks"</span>: {<span class="k">"transform"</span>:
+    {<span class="k">"status"</span>:<span class="v">"success"</span>, <span class="k">"duration_s"</span>:<span class="v">0.06</span>}, …},
+ <span class="k">"error"</span>: <span class="v">null</span>
+}</pre>
+      <div class="card hot" style="padding:12px 16px"><p>По этому журналу сайт считает: запусков за 14 дней — <b>32</b>, сбоев — <b>3</b> (все намеренные проверки качества), среднее время — <b>1,8 с</b>.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>17</span></div>
+</section>
+
+<!-- 18 SERVE & ALERTS -->
+<section class="s lg">
+  <div class="glow g1"></div>
+  <div class="kick"><span class="n">17</span> Serve и алерты</div>
+  <h2>Что получает сайт <em>и кто узнаёт о сбое</em></h2>
+  <div class="g2c">
+    <div class="col">
+      <table style="font-size:14px">
+        <tr><th>Файл serve/</th><th>Содержимое</th></tr>
+        <tr><td>events.json</td><td>события за 30 дней со всеми полями</td></tr>
+        <tr><td>daily.json</td><td>число событий и сильнейшее по дням, 180 дней</td></tr>
+        <tr><td>alerts.json</td><td>тревоги за 90 дней и причина (near / strong)</td></tr>
+        <tr><td>health.json</td><td>последний запуск, источники, объёмы, 14 дней</td></tr>
+        <tr><td>runs.json</td><td>последние 300 запусков</td></tr>
+      </table>
+      <div class="card" style="padding:12px 16px"><p>Сайт читает файлы с <span class="mono">raw.githubusercontent.com/…/data/serve/</span> (доступно без токена, <span class="mono">Access-Control-Allow-Origin: *</span>). Бэкенда у сайта нет.</p></div>
+    </div>
+    <div class="col">
+<pre><span class="c">-- alerts.json: что считается тревогой</span>
+<span class="k">WHERE</span> event_type = <span class="v">'earthquake'</span>
+  <span class="k">AND</span> event_time &gt; now() - <span class="v">INTERVAL 90 DAY</span>
+  <span class="k">AND</span> ((dist_home_km &lt;= <span class="v">300</span> <span class="k">AND</span> mag &gt;= <span class="v">3.5</span>)
+       <span class="k">OR</span> mag &gt;= <span class="v">5.0</span>)</pre>
+      <div class="card hot"><h3>Алерт о сбое пайплайна</h3><p>Через <span class="mono">GITHUB_TOKEN</span> в Actions создаётся issue с меткой <span class="mono">pipeline-alert</span>: ошибка, проваленные проверки, ссылка на лог. Успешный запуск закрывает его комментарием.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>18</span></div>
+</section>
+
+<!-- 19 SCHEDULING / DEPLOY -->
+<section class="s lg">
+  <div class="glow g2"></div>
+  <div class="kick"><span class="n">18</span> Расписание и деплой</div>
+  <h2>GitHub Actions запускает, <em>Vercel показывает</em></h2>
+  <div class="g2c">
+    <div class="col" style="gap:9px">
+      <div class="step"><div class="num">1</div><p><b>Триггер:</b> cron <code>*/30 * * * *</code> или ручной запуск с параметрами <code>inject_bad</code>, <code>break_source</code>, <code>command=backfill</code>.</p></div>
+      <div class="step"><div class="num">2</div><p><b>Два чекаута:</b> код из <code>main</code> и озеро данных из ветки <code>data</code> в папку <code>data/</code>.</p></div>
+      <div class="step"><div class="num">3</div><p><b>pytest</b>: 7 тестов логики, прежде чем трогать данные.</p></div>
+      <div class="step"><div class="num">4</div><p><b>Пайплайн</b> пишет слои в <code>data/</code>.</p></div>
+      <div class="step"><div class="num">5</div><p><b>Коммит и push</b> в ветку <code>data</code>; если пайплайн упал, шаг «fail the job» окрашивает запуск в красный.</p></div>
+      <div class="step"><div class="num">6</div><p><b>Сайт:</b> статическая папка <code>web/</code> на Vercel, пересборка при каждом push в <code>main</code>.</p></div>
+    </div>
+    <div class="col">
+<pre><span class="k">concurrency</span>:        <span class="c"># без параллельных записей</span>
+  group: pipeline
+  cancel-in-progress: <span class="v">false</span>
+<span class="k">permissions</span>:
+  contents: write        <span class="c"># push в ветку data</span>
+  issues: write          <span class="c"># алерты о сбоях</span></pre>
+      <div class="card"><h3>docker compose (локально)</h3><p><span class="mono">scheduler</span> — цикл каждые 30 минут, <span class="mono">stream</span> — WebSocket, <span class="mono">dashboard</span> — сайт на :8765, <span class="mono">pipeline</span> — разовые команды.</p></div>
+      <div class="card hot"><p><b>Честно:</b> бесплатный cron в GitHub нестабилен. С 25 ноября по 1 декабря прошло 17 запусков вместо ~260. Данные не теряются: следующий запуск догружает всё по watermark.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>19</span></div>
+</section>
+
+<!-- 20 FAILURE MATRIX -->
+<section class="s lg">
+  <div class="glow g1"></div>
+  <div class="kick"><span class="n">19</span> Отказы</div>
+  <h2>Что ломается и <em>как система это переживает</em></h2>
+  <table style="font-size:14.5px">
+    <tr><th style="width:21%">Что случилось</th><th style="width:15%">Статус</th><th style="width:34%">Что происходит</th><th>Как восстанавливается</th></tr>
+    <tr><td>USGS недоступен</td><td><span class="chip c-warn">partial</span></td><td>данные EMSC публикуются, watermark USGS стоит</td><td>следующий запуск догружает окно</td></tr>
+    <tr><td>Оба агентства упали</td><td><span class="chip c-bad">failed</span></td><td>transform пропущен, сайт показывает прежнее, открыт issue</td><td>watermark догружает всё, issue закроется сам</td></tr>
+    <tr><td>Плохие значения (mag=42)</td><td><span class="chip c-bad">failed</span></td><td>проверка блокирует publish, кандидат удалён</td><td>после исправления те же raw-файлы обработаются</td></tr>
+    <tr><td>Битая запись без id</td><td><span class="chip c-ok">success</span></td><td>запись уходит в карантин, остальные идут дальше</td><td>разбор по <span class="mono">quarantine.jsonl</span></td></tr>
+    <tr><td>Источник сменил схему</td><td><span class="chip c-bad">failed</span></td><td>пропавшие поля ловит not_null_keys</td><td>правка парсера и <span class="mono">quake rebuild</span> из raw</td></tr>
+    <tr><td>Пропущен запуск по cron</td><td>—</td><td>данные чуть старее</td><td>следующий запуск или ручной «Run workflow»</td></tr>
+    <tr><td>Повторный запуск / backfill</td><td><span class="chip c-ok">success</span></td><td>upsert по id события</td><td>дублей нет, 266 → 266</td></tr>
+  </table>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>20</span></div>
+</section>
+
+<!-- 21 TESTS & CLI -->
+<section class="s lg">
+  <div class="glow g2"></div>
+  <div class="kick"><span class="n">20</span> Тесты и управление</div>
+  <h2>7 тестов и <em>одна точка входа</em></h2>
+  <div class="g2c">
+    <div class="col" style="gap:8px">
+      <div class="card" style="padding:10px 14px"><p>✓ <b>Сведение</b> пары EMSC↔USGS и несведение далёких событий</p></div>
+      <div class="card" style="padding:10px 14px"><p>✓ <b>Идемпотентность</b> и выбор последней ревизии</p></div>
+      <div class="card" style="padding:10px 14px"><p>✓ <b>Плохие данные</b> блокируются, опубликованное не меняется</p></div>
+      <div class="card" style="padding:10px 14px"><p>✓ <b>Карантин</b> битой записи</p></div>
+      <div class="card" style="padding:10px 14px"><p>✓ <b>DAG:</b> пропуск после падения обязательной задачи</p></div>
+      <div class="card" style="padding:10px 14px"><p>✓ <b>DAG:</b> обнаружение циклов</p></div>
+      <p style="font-size:13.5px;color:var(--muted)">Тесты идут на маленьких самодельных raw-файлах, без сети, за ~1 секунду, и запускаются в CI перед каждым прогоном.</p>
+    </div>
+    <div class="col">
+<pre style="font-size:13px"><span class="g">$</span> python -m quake run                  <span class="c"># инкремент</span>
+<span class="g">$</span> python -m quake run --inject-bad     <span class="c"># демо: плохая запись</span>
+<span class="g">$</span> python -m quake run --break-source usgs
+<span class="g">$</span> python -m quake backfill --start 2026-08-01 --end 2026-10-26
+<span class="g">$</span> python -m quake stream              <span class="c"># WebSocket EMSC</span>
+<span class="g">$</span> python -m quake status              <span class="c"># свежесть, сбои</span>
+<span class="g">$</span> python -m quake rebuild             <span class="c"># из raw заново</span>
+<span class="g">$</span> python -m quake serve               <span class="c"># сайт локально</span>
+<span class="g">$</span> pytest -q                          <span class="c"># 7 passed in 1.0s</span></pre>
+      <div class="card hot"><p>Те же команды выполняет и GitHub Actions: ручной запуск из вкладки Actions просто передаёт им параметры.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>QUAKE RADAR · BACKEND</span><span>21</span></div>
+</section>
+
+<!-- 22 LIMITS -->
+<section class="s title">
+  <div class="glow g1"></div><div class="glow g2"></div>
+  <svg class="seis" width="1280" height="150" viewBox="0 0 1280 150" fill="none"><path d="M0 75 H780 L794 66 L808 86 L820 54 L834 98 L848 28 L864 128 L880 10 L898 138 L916 38 L932 112 L948 56 L962 92 L976 68 L992 82 L1012 75 H1280" stroke="#ff7a45" stroke-opacity=".7" stroke-width="2.5"/></svg>
+  <div class="kick">Слабые места и что дальше</div>
+  <h1 style="font-size:60px">Вопросы <em>по backend?</em></h1>
+  <div class="g3c" style="margin-top:34px;max-width:1040px">
+    <div class="card"><h3>Расписание</h3><p>cron в GitHub нестабилен: нужен внешний планировщик или свой сервер.</p></div>
+    <div class="card"><h3>Граница месяцев</h3><p>Пара 23:59:50 и 00:00:10 лежит в разных партициях и не сводится.</p></div>
+    <div class="card"><h3>Хранилище</h3><p>Ветка растёт на 1–2 МБ в день: дальше нужен объектный стор и настоящий сервер БД.</p></div>
+  </div>
+</section>
+
+</body>
+</html>
