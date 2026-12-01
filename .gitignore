@@ -1,2 +1,4 @@
 _candidate/
 *.tmp
+warehouse.duckdb
+warehouse.duckdb.*
