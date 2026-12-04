@@ -3,8 +3,8 @@
   "last_status": "success",
   "processed_raw": [],
   "transform_pointer": {
-    "emsc": "raw/emsc/dt=2026-12-04/134956_20261204T134955-ded276.json.gz",
-    "usgs": "raw/usgs/dt=2026-12-04/134955_20261204T134955-ded276.json.gz"
+    "emsc": "raw/emsc/dt=2026-12-04/214509_20261204T214507-f4e214.json.gz",
+    "usgs": "raw/usgs/dt=2026-12-04/214508_20261204T214507-f4e214.json.gz"
   },
   "watermarks": {
     "emsc": "2026-12-04T12:40:50.321868+00:00",
