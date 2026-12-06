@@ -1,10 +1,10 @@
 {
   "alerted": [],
-  "last_status": "partial",
+  "last_status": "success",
   "processed_raw": [],
   "transform_pointer": {
-    "emsc": "raw/emsc/dt=2026-12-05/122138_20261205T122136-fb6ab5.json.gz",
-    "usgs": "raw/usgs/dt=2026-12-05/204503_20261205T204502-b7c0d7.json.gz"
+    "emsc": "raw/emsc/dt=2026-12-06/015821_20261206T015820-003e91.json.gz",
+    "usgs": "raw/usgs/dt=2026-12-06/015820_20261206T015820-003e91.json.gz"
   },
   "watermarks": {
     "emsc": "2026-12-05T11:52:38.437652+00:00",
