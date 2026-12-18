@@ -1,5 +1,12 @@
 # Quake Radar — землетрясения Кавказа и Каспия
 
+[![pipeline](https://github.com/obsidiantide/quake-radar/actions/workflows/pipeline.yml/badge.svg?branch=main)](https://github.com/obsidiantide/quake-radar/actions/workflows/pipeline.yml)
+[![Release](https://img.shields.io/github/v/release/obsidiantide/quake-radar?sort=semver)](https://github.com/obsidiantide/quake-radar/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![DuckDB](https://img.shields.io/badge/DuckDB-Parquet-FFF000?logo=duckdb&logoColor=black)
+![GitHub Actions](https://img.shields.io/badge/cron-every%2030%20min-2088FF?logo=githubactions&logoColor=white)
+
 **🌐 Сайт: [quake-radar-baku.vercel.app](https://quake-radar-baku.vercel.app)**
 
 Команда: Насиров Музаффар, Алимран Аскеров, Аширов Фарид.
@@ -15,6 +22,8 @@
 - Сайт: https://quake-radar-baku.vercel.app
 - Data lake: ветка [`data`](../../tree/data)
 - Запуски: вкладка **Actions** → `pipeline`
+
+![Главная страница Quake Radar](docs/screens/site_home.png)
 
 ## Архитектура
 
@@ -155,3 +164,7 @@ DuckDB 2.0 (SQL-трансформации, Parquet), requests, websockets, pyte
 
 Код пайплайна, тесты, дашборд и черновик отчёта написаны с помощью Claude (Anthropic) по моему
 дизайну и проверены мной. Данные и факты в отчёте взяты только из запусков пайплайна, не из ИИ.
+
+## Лицензия
+
+Код: [MIT](LICENSE). Данные принадлежат источникам (EMSC, USGS, GeoNames), их условия указаны в таблице выше.
