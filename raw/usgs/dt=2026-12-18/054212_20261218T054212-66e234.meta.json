@@ -1,0 +1,19 @@
+{
+  "source": "usgs",
+  "run_id": "20261218T054212-66e234",
+  "fetched_at": "2026-12-18T05:42:12.883148+00:00",
+  "params": {
+    "format": "geojson",
+    "orderby": "time-asc",
+    "minlatitude": 36.0,
+    "maxlatitude": 46.0,
+    "minlongitude": 40.0,
+    "maxlongitude": 56.0,
+    "minmagnitude": 2.0,
+    "limit": 20000,
+    "updatedafter": "2026-12-12T13:51:48",
+    "starttime": "2026-11-18T05:42:12"
+  },
+  "bytes": 1118,
+  "sha256": "4aa5129fdd06559eb54b82a014276358985d84422fc7e02c2def2eff3e89c550"
+}
