@@ -1,0 +1,19 @@
+{
+  "source": "emsc",
+  "run_id": "20261220T173609-69a1d1",
+  "fetched_at": "2026-12-20T17:36:11.447525+00:00",
+  "params": {
+    "format": "json",
+    "orderby": "time-asc",
+    "minlat": 36.0,
+    "maxlat": 46.0,
+    "minlon": 40.0,
+    "maxlon": 56.0,
+    "minmag": 2.0,
+    "limit": 20000,
+    "updatedafter": "2026-12-20T05:43:39",
+    "starttime": "2026-11-20T17:36:10"
+  },
+  "bytes": 9789,
+  "sha256": "372e12e647a4ffde3754f19520faa13888c427cead86aa725e30c2f97ded5bf4"
+}
