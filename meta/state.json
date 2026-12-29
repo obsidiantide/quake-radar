@@ -3,11 +3,11 @@
   "last_status": "success",
   "processed_raw": [],
   "transform_pointer": {
-    "emsc": "raw/emsc/dt=2026-12-29/085638_20261229T085637-cd024d.json.gz",
-    "usgs": "raw/usgs/dt=2026-12-29/085637_20261229T085637-cd024d.json.gz"
+    "emsc": "raw/emsc/dt=2026-12-29/165502_20261229T165501-00a95f.json.gz",
+    "usgs": "raw/usgs/dt=2026-12-29/165501_20261229T165501-00a95f.json.gz"
   },
   "watermarks": {
-    "emsc": "2026-12-29T08:24:37.364011+00:00",
+    "emsc": "2026-12-29T14:37:03.898739+00:00",
     "geonames": "2026-12-25T08:39:55.448723+00:00",
     "usgs": "2026-12-23T18:14:21.731000+00:00"
   }
